@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var manualTrigger = ""
+    @State private var manualTriggerInvalid = false
 
     var body: some View {
         Form {
@@ -23,6 +25,21 @@ struct SettingsView: View {
                     Button("Odśwież listę") { model.reloadUsbDevices() }
                         .controlSize(.small)
                 }
+                LabeledContent("Wpisz ręcznie") {
+                    HStack(spacing: 6) {
+                        TextField("VID:PID, np. 1038:1622", text: $manualTrigger)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 170)
+                            .onSubmit(applyManualTrigger)
+                        Button("Ustaw", action: applyManualTrigger)
+                            .disabled(manualTrigger.isEmpty)
+                    }
+                }
+                Text(manualTriggerInvalid
+                     ? "Podaj identyfikator w formacie VID:PID (szesnastkowo), np. 1038:1622."
+                     : "Gdy urządzenia nie ma teraz przy tym Macu, wpisz jego identyfikator. Na drugim Macu znajdziesz go w ustawieniach obok nazwy urządzenia.")
+                    .font(.caption)
+                    .foregroundStyle(manualTriggerInvalid ? Color.orange : Color.secondary)
             } header: {
                 Text("Automatyczne przełączanie")
             }
@@ -91,6 +108,11 @@ struct SettingsView: View {
             model.reloadUsbDevices()
             model.refresh()
         }
+    }
+
+    private func applyManualTrigger() {
+        manualTriggerInvalid = !model.setTrigger(manualID: manualTrigger)
+        if !manualTriggerInvalid { manualTrigger = "" }
     }
 
     private func ruleBinding(from channel: Int) -> Binding<Int> {

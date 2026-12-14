@@ -140,6 +140,19 @@ final class AppModel: ObservableObject {
         applyConfig()
     }
 
+    /// Sets the trigger from text such as "1038:1622". Returns false when the text is not VID:PID.
+    @discardableResult
+    func setTrigger(manualID text: String) -> Bool {
+        guard let id = UsbDeviceID(text.trimmingCharacters(in: .whitespaces)) else { return false }
+        let name = usbDevices.first { $0.id == id }?.name ?? "USB \(id)"
+        triggerID = id.description
+        triggerName = name
+        defaults.set(triggerID, forKey: DefaultsKey.triggerID)
+        defaults.set(triggerName, forKey: DefaultsKey.triggerName)
+        applyConfig()
+        return true
+    }
+
     func requestAccess() {
         let granted = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         access = InputMonitoringAccess.current()
