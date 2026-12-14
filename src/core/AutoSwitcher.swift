@@ -67,6 +67,9 @@ final class AutoSwitcher {
     private let debounce: TimeInterval = 0.7
     private let wakeGrace: TimeInterval = 15
     private let reconnectDelay: TimeInterval = 3
+    /// How long to wait for a mouse that is still reconnecting before giving up.
+    private let reconnectWait: TimeInterval = 6
+    private let retryInterval: TimeInterval = 0.5
 
     // Worker-thread state.
     private var config = SwitcherConfig(enabled: false, trigger: nil, rules: .default)
@@ -158,17 +161,37 @@ final class AutoSwitcher {
         guard !checkPending else { return }
         checkPending = true
         worker.perform(after: debounce) { [self] in
-            checkPending = false
-            guard let trigger = config.trigger, config.enabled else { return }
+            guard let trigger = config.trigger, config.enabled else { return finishCheck() }
             if isAsleep || Date().timeIntervalSince(wakeTime) < wakeGrace {
                 log("ignored: sleep or just woke up")
-                return
+                return finishCheck()
             }
             if trigger.isPresent() {
                 log("ignored: trigger came back within \(debounce)s")
-                return
+                return finishCheck()
             }
-            report(MouseController.switchUsingRules(config.rules), reason: .kvm)
+            attemptKvmSwitch(deadline: Date().addingTimeInterval(reconnectWait))
         }
+    }
+
+    /// The mouse may still be reconnecting to this Mac (e.g. the KVM button was pressed twice in a
+    /// row), so "not connected" is retried until `deadline` while the trigger stays away.
+    private func attemptKvmSwitch(deadline: Date) {
+        guard let trigger = config.trigger, config.enabled, !trigger.isPresent() else {
+            log("stopped: trigger is back or auto-switch is off")
+            return finishCheck()
+        }
+        let result = MouseController.switchUsingRules(config.rules)
+        if case .failure(let error) = result, error.isTransient, Date() < deadline {
+            debugLog("mouse not ready yet (\(error)), retrying")
+            worker.perform(after: retryInterval) { [self] in attemptKvmSwitch(deadline: deadline) }
+            return
+        }
+        finishCheck()
+        report(result, reason: .kvm)
+    }
+
+    private func finishCheck() {
+        checkPending = false
     }
 }

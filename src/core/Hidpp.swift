@@ -195,6 +195,16 @@ enum MouseError: Error, Equatable {
     case failed(String)
 }
 
+extension MouseError {
+    /// Errors that can clear up on their own while the mouse is (re)connecting over Bluetooth.
+    var isTransient: Bool {
+        switch self {
+        case .notConnected, .failed: return true
+        case .notPermitted, .noRule: return false
+        }
+    }
+}
+
 struct SwitchOutcome: Equatable {
     let name: String
     let fromChannel: Int
